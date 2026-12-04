@@ -1,0 +1,551 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>טריוויה חנוכה</title>
+<style>
+:root{--bg:#0b1d4a;--bg2:#1c3a8a;--gold:#ffd54a;--text:#fff;--card:rgba(255,255,255,.1);--ok:#2ecc71;--bad:#e74c3c}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:"Segoe UI",Arial,sans-serif;color:var(--text);background:radial-gradient(circle at top,var(--bg2),var(--bg));display:flex;justify-content:center;padding:16px}
+#app{width:100%;max-width:640px;text-align:center}
+h1{font-size:2.4rem;margin:.4em 0;color:var(--gold)}
+h2{color:var(--gold)}
+.card{background:var(--card);border-radius:16px;padding:20px;margin:12px 0}
+button{font:inherit;font-size:1.2rem;color:#1a1a1a;background:var(--gold);border:0;border-radius:12px;padding:12px 20px;margin:6px;cursor:pointer;min-width:200px}
+button:hover{filter:brightness(1.1)}
+button:disabled{cursor:default}
+button.sec{background:#fff;}
+input{font:inherit;font-size:1.2rem;padding:10px;border-radius:10px;border:0;text-align:center;width:80%;max-width:300px}
+.answers button{display:block;width:100%;margin:8px 0;background:#fff}
+.answers button.ok{background:var(--ok);color:#fff}
+.answers button.bad{background:var(--bad);color:#fff}
+.q{font-size:1.5rem;margin:10px 0 16px}
+.hud{display:flex;justify-content:space-between;align-items:center;font-size:1.1rem}
+.jars{font-size:1.6rem;letter-spacing:4px}
+.jars .lost{opacity:.25;filter:grayscale(1)}
+.menorah{display:flex;justify-content:center;align-items:flex-end;gap:6px;height:90px;margin:10px 0}
+.candle{width:14px;height:40px;background:#cfd8ff;border-radius:3px;position:relative;margin-top:30px}
+.candle.shamash{height:60px;margin-top:10px;margin-inline:8px}
+.candle.lit::before{content:"";position:absolute;top:-22px;left:50%;transform:translateX(-50%);width:14px;height:22px;background:radial-gradient(#fff,#ffb300 60%,transparent 70%);border-radius:50% 50% 40% 40%;animation:fl .6s infinite alternate}
+@keyframes fl{to{transform:translateX(-50%) scale(1.15,.9)}}
+table{width:100%;border-collapse:collapse}
+td,th{padding:8px;border-bottom:1px solid rgba(255,255,255,.2)}
+.bar{height:8px;background:rgba(255,255,255,.2);border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--gold)}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const STAGES = [
+ {
+  "name": "המתייוונים",
+  "qs": [
+   [
+    "כמה נרות מדליקים בלילה הראשון?",
+    "אחד",
+    "שניים",
+    "שמונה"
+   ],
+   [
+    "מה אוכלים בחנוכה?",
+    "סופגניות",
+    "מצות",
+    "אוזני המן"
+   ],
+   [
+    "במה משחקים בחנוכה?",
+    "סביבון",
+    "רעשן",
+    "כדור"
+   ],
+   [
+    "כמה ימים נמשכת חנוכה?",
+    "שמונה",
+    "שבעה",
+    "עשרה"
+   ],
+   [
+    "איך קוראים לנר שמדליק את כל השאר?",
+    "השמש",
+    "הירח",
+    "הכוכב"
+   ],
+   [
+    "איפה מניחים את החנוכייה?",
+    "ליד החלון",
+    "במקרר",
+    "מתחת למיטה"
+   ],
+   [
+    "מה כתוב על הסביבון בארץ?",
+    "נס גדול היה פה",
+    "נס גדול היה שם",
+    "חג שמח"
+   ],
+   [
+    "איזה נר מדליקים ראשון?",
+    "הנר החדש",
+    "הנר הישן",
+    "האמצעי"
+   ],
+   [
+    "מה מקבלים ילדים בחנוכה?",
+    "דמי חנוכה",
+    "משלוח מנות",
+    "ביצים צבעוניות"
+   ],
+   [
+    "ממה מכינים לביבות?",
+    "תפוחי אדמה",
+    "שוקולד",
+    "אבטיח"
+   ],
+   [
+    "מה מצאו המכבים בבית המקדש?",
+    "פך שמן",
+    "ארגז זהב",
+    "ספר"
+   ],
+   [
+    "כמה זמן החזיק השמן?",
+    "שמונה ימים",
+    "יום אחד",
+    "שנה"
+   ],
+   [
+    "באיזה חודש חל חנוכה?",
+    "כסלו",
+    "ניסן",
+    "תשרי"
+   ],
+   [
+    "מה אומרים לפני הדלקת הנרות?",
+    "ברכות",
+    "בדיחות",
+    "שיר יום הולדת"
+   ],
+   [
+    "איזה שיר שרים אחרי ההדלקה?",
+    "מעוז צור",
+    "יום הולדת שמח",
+    "התקווה"
+   ],
+   [
+    "במה מטגנים סופגניות?",
+    "בשמן",
+    "במים",
+    "במיץ"
+   ],
+   [
+    "כמה נרות יש בחנוכייה כולל השמש?",
+    "תשעה",
+    "שמונה",
+    "עשרה"
+   ],
+   [
+    "מה ממלאים בדרך כלל בסופגנייה?",
+    "ריבה",
+    "חומוס",
+    "גבינה צהובה"
+   ],
+   [
+    "מה פירוש המילה \"חנוכה\"?",
+    "חנוכת המקדש",
+    "חנות גדולה",
+    "חופש"
+   ],
+   [
+    "מי ניצח במלחמה?",
+    "המכבים",
+    "היוונים",
+    "אף אחד"
+   ]
+  ]
+ },
+ {
+  "name": "היוונים",
+  "qs": [
+   [
+    "איך קראו למלך היווני הרשע?",
+    "אנטיוכוס",
+    "פרעה",
+    "נבוכדנצר"
+   ],
+   [
+    "מה היוונים אסרו על היהודים?",
+    "לשמור שבת",
+    "לאכול לחם",
+    "ללכת לים"
+   ],
+   [
+    "מאיזה כפר יצאו המכבים?",
+    "מודיעין",
+    "תל אביב",
+    "אילת"
+   ],
+   [
+    "איזו חיה ענקית הייתה בצבא היווני?",
+    "פילים",
+    "דינוזאורים",
+    "ג'ירפות"
+   ],
+   [
+    "כמה בנים היו למתתיהו?",
+    "חמישה",
+    "שניים",
+    "עשרה"
+   ],
+   [
+    "איפה היה בית המקדש?",
+    "בירושלים",
+    "בחיפה",
+    "בירוחם"
+   ],
+   [
+    "מה הדליקו בבית המקדש?",
+    "מנורה",
+    "מדורה",
+    "זיקוקים"
+   ],
+   [
+    "כמה קנים היו למנורה במקדש?",
+    "שבעה",
+    "שמונה",
+    "שלושה"
+   ],
+   [
+    "איזו שפה דיברו היוונים?",
+    "יוונית",
+    "אנגלית",
+    "סינית"
+   ],
+   [
+    "מה עשו המכבים כשחזרו למקדש?",
+    "ניקו וטיהרו אותו",
+    "הרסו אותו",
+    "מכרו אותו"
+   ],
+   [
+    "מי הבן המפורסם של מתתיהו?",
+    "יהודה",
+    "משה",
+    "דוד"
+   ],
+   [
+    "מה פירוש הכינוי \"מכבי\" לפי אחד ההסברים?",
+    "פטיש",
+    "אריה",
+    "חרב"
+   ],
+   [
+    "כמה שנים בערך עברו עד שחזרו למקדש?",
+    "שלוש",
+    "שלושים",
+    "שלושה ימים"
+   ],
+   [
+    "מה היוונים רצו שהיהודים יעבדו?",
+    "פסלים",
+    "השמש",
+    "הים"
+   ],
+   [
+    "באיזה ספורט התחרו היוונים?",
+    "ריצה והיאבקות",
+    "כדורגל",
+    "טניס"
+   ],
+   [
+    "מה עשה מתתיהו כשרצו שיקריב לפסל?",
+    "סירב ונלחם",
+    "הסכים",
+    "ברח לים"
+   ],
+   [
+    "איך נקרא האל הראשי של היוונים?",
+    "זאוס",
+    "הרקולס",
+    "אפולו"
+   ],
+   [
+    "למי היו יותר חיילים?",
+    "ליוונים",
+    "למכבים",
+    "אותו מספר"
+   ],
+   [
+    "במה נלחמו המכבים?",
+    "חרבות",
+    "רובים",
+    "טילים"
+   ],
+   [
+    "איפה הסתתרו המכבים?",
+    "במערות ובהרים",
+    "בקניון",
+    "בבית ספר"
+   ]
+  ]
+ },
+ {
+  "name": "המכבים",
+  "qs": [
+   [
+    "איך קראו לאבא של מתתיהו?",
+    "יוחנן",
+    "אברהם",
+    "שאול"
+   ],
+   [
+    "מאיזו משפחה היו המכבים?",
+    "החשמונאים",
+    "בית דוד",
+    "בית שאול"
+   ],
+   [
+    "איזה בן של מתתיהו נהרג כשפיל נפל עליו?",
+    "אלעזר",
+    "יהודה",
+    "שמעון"
+   ],
+   [
+    "מי המצביא היווני הראשון שיהודה ניצח?",
+    "אפולוניוס",
+    "אלכסנדר",
+    "יוליוס קיסר"
+   ],
+   [
+    "באיזה תאריך מתחילה חנוכה?",
+    "כ\"ה בכסלו",
+    "ט\"ו בשבט",
+    "א' בניסן"
+   ],
+   [
+    "מי היה המנהיג אחרי שיהודה נהרג?",
+    "יונתן",
+    "דוד",
+    "שלמה"
+   ],
+   [
+    "באיזה ספר מסופר על המכבים?",
+    "ספר מקבים",
+    "ספר יונה",
+    "ספר רות"
+   ],
+   [
+    "איזה קרב מפורסם ניצח יהודה?",
+    "מעלה בית חורון",
+    "קרב יריחו",
+    "קרב מצדה"
+   ],
+   [
+    "איזה מלך יווני נלחם במכבים?",
+    "אנטיוכוס הרביעי",
+    "אנטיוכוס הראשון",
+    "אלכסנדר מוקדון"
+   ],
+   [
+    "מה היו החשמונאים?",
+    "כוהנים משבט לוי",
+    "שבט יהודה",
+    "שבט דן"
+   ],
+   [
+    "איזה בן של מתתיהו היה כוהן גדול ושליט?",
+    "שמעון",
+    "אהרן",
+    "משה"
+   ],
+   [
+    "איך קוראים לגיבורה מסיפורי חנוכה?",
+    "יהודית",
+    "אסתר",
+    "מרים"
+   ],
+   [
+    "מה הכינוי של אנטיוכוס?",
+    "אפיפנס",
+    "הגדול",
+    "הקטן"
+   ],
+   [
+    "בערך כמה שנים לפני הספירה היה נס חנוכה?",
+    "164",
+    "1000",
+    "2000"
+   ],
+   [
+    "איך קראו לבירת המלך היווני?",
+    "אנטיוכיה",
+    "אתונה",
+    "רומא"
+   ],
+   [
+    "איזו ברכה מברכים רק בלילה הראשון?",
+    "שהחיינו",
+    "המוציא",
+    "בורא פרי הגפן"
+   ],
+   [
+    "מי הבן הבכור של מתתיהו?",
+    "יוחנן",
+    "יהודה",
+    "אלעזר"
+   ],
+   [
+    "איזה מצביא יווני נהרג בקרב אדסה?",
+    "ניקנור",
+    "ליסיאס",
+    "גורגיאס"
+   ],
+   [
+    "כמו איזה חג חגגו המכבים שמונה ימים?",
+    "סוכות",
+    "פסח",
+    "פורים"
+   ],
+   [
+    "כמה ברכות מברכים בלילה הראשון?",
+    "שלוש",
+    "אחת",
+    "חמש"
+   ]
+  ]
+ }
+];
+const POINTS = [10, 20, 30];   // points per correct answer, per stage
+const STREAK_BONUS = 5;        // extra per answer after 3 in a row
+const JAR_BONUS = 50;          // per remaining jar on victory
+const MAX_LIVES = 3;
+
+// ---- Leaderboard (localStorage). Swap this object to use a shared backend later. ----
+const Leaderboard = {
+  key: 'hanuka-trivia-leaderboard',
+  all() { try { return JSON.parse(localStorage.getItem(this.key)) || []; } catch { return []; } },
+  add(name, score, won) {
+    const list = this.all();
+    list.push({ name, score, won, date: new Date().toLocaleDateString('he-IL') });
+    list.sort((a, b) => b.score - a.score);
+    try { localStorage.setItem(this.key, JSON.stringify(list.slice(0, 10))); } catch {}
+  },
+};
+
+const app = document.getElementById('app');
+let playerName = '';
+let g; // game state
+
+const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function menorah(lit) {
+  let h = '<div class="menorah">';
+  for (let i = 0; i < 9; i++) {
+    const shamash = i === 4;
+    const idx = i < 4 ? i : i - 1; // candle number 0..7
+    const on = shamash ? lit > 0 : idx < lit;
+    h += `<div class="candle${shamash ? ' shamash' : ''}${on ? ' lit' : ''}"></div>`;
+  }
+  return h + '</div>';
+}
+
+function menu() {
+  app.innerHTML = `
+    <h1>🕎 טריוויה חנוכה 🕎</h1>
+    <div class="card">
+      <p>איך קוראים לך?</p>
+      <input id="name" maxlength="15" placeholder="השם שלך" value="${esc(playerName)}">
+      <div><button id="start">התחל משחק</button></div>
+      <div><button class="sec" id="lb">טבלת מובילים</button></div>
+      <div><button class="sec" id="help">איך משחקים?</button></div>
+    </div>`;
+  const nameEl = document.getElementById('name');
+  document.getElementById('start').onclick = () => { playerName = nameEl.value.trim() || 'שחקן'; startGame(); };
+  document.getElementById('lb').onclick = leaderboard;
+  document.getElementById('help').onclick = help;
+}
+
+function help() {
+  app.innerHTML = `<h1>איך משחקים?</h1><div class="card" style="text-align:right">
+    <p>יש שלושה שלבים, 20 שאלות בכל שלב: המתייוונים (קל), היוונים (בינוני) והמכבים (קשה).</p>
+    <p>יש לך 3 פכי שמן 🫙 – על כל טעות מאבדים פך. נגמרו הפכים – המשחק נגמר.</p>
+    <p>כל תשובה נכונה מדליקה נר בחנוכייה ומזכה בנקודות: ${POINTS.join(' / ')} לפי השלב, ובונוס על רצף תשובות נכונות.</p>
+    <p>מי שמנצח את שלב המכבים מדליק את כל 8 הנרות ומקבל בונוס על כל פך שנשאר!</p></div>
+    <button id="back">חזרה</button>`;
+  document.getElementById('back').onclick = menu;
+}
+
+function leaderboard() {
+  const rows = Leaderboard.all().map((r, i) =>
+    `<tr><td>${i + 1}</td><td>${esc(r.name)}${r.won ? ' 🏆' : ''}</td><td>${r.score}</td><td>${r.date}</td></tr>`).join('');
+  app.innerHTML = `<h1>טבלת מובילים</h1><div class="card">
+    ${rows ? `<table><tr><th>#</th><th>שם</th><th>ניקוד</th><th>תאריך</th></tr>${rows}</table>` : '<p>עדיין אין תוצאות. היה הראשון!</p>'}
+    </div><button id="back">חזרה</button>`;
+  document.getElementById('back').onclick = menu;
+}
+
+function startGame() {
+  g = { stage: 0, q: 0, lives: MAX_LIVES, score: 0, streak: 0, lit: 0, questions: STAGES.map(s => shuffle(s.qs)) };
+  stageIntro();
+}
+
+function stageIntro() {
+  app.innerHTML = `<h1>שלב ${g.stage + 1}</h1><h2>${STAGES[g.stage].name}</h2>
+    <div class="card">${menorah(g.lit)}<p>${POINTS[g.stage]} נקודות לכל תשובה נכונה</p><button id="go">קדימה!</button></div>`;
+  document.getElementById('go').onclick = question;
+}
+
+function hud() {
+  const jars = Array.from({ length: MAX_LIVES }, (_, i) => `<span class="${i < g.lives ? '' : 'lost'}">🫙</span>`).join('');
+  return `<div class="hud"><span>${STAGES[g.stage].name} · ${g.q + 1}/20</span><span class="jars">${jars}</span><span>⭐ ${g.score}</span></div>
+    <div class="bar"><i style="width:${g.q * 5}%"></i></div>`;
+}
+
+function question() {
+  const [text, correct, ...wrong] = g.questions[g.stage][g.q];
+  const answers = shuffle([correct, ...wrong]);
+  app.innerHTML = `<div class="card">${hud()}${menorah(g.lit)}<div class="q">${esc(text)}</div>
+    <div class="answers">${answers.map(a => `<button>${esc(a)}</button>`).join('')}</div></div>`;
+  const buttons = [...app.querySelectorAll('.answers button')];
+  buttons.forEach(b => b.onclick = () => {
+    buttons.forEach(x => { x.disabled = true; if (x.textContent === correct) x.classList.add('ok'); });
+    if (b.textContent === correct) {
+      g.streak++;
+      g.score += POINTS[g.stage] + (g.streak > 3 ? STREAK_BONUS : 0);
+      g.lit = Math.min(8, Math.floor((g.stage * 20 + g.q + 1) * 8 / 60));
+    } else {
+      b.classList.add('bad');
+      g.streak = 0;
+      g.lives--;
+    }
+    setTimeout(next, 1100);
+  });
+}
+
+function next() {
+  if (g.lives <= 0) return end(false);
+  g.q++;
+  if (g.q < 20) return question();
+  g.stage++; g.q = 0;
+  if (g.stage >= STAGES.length) { g.lit = 8; return end(true); }
+  stageIntro();
+}
+
+function end(won) {
+  if (won) g.score += g.lives * JAR_BONUS;
+  Leaderboard.add(playerName, g.score, won);
+  app.innerHTML = `<h1>${won ? '🏆 ניצחת! חג שמח!' : 'המשחק נגמר'}</h1>
+    <div class="card">${menorah(won ? 8 : g.lit)}
+    <p style="font-size:1.6rem">הניקוד שלך: ⭐ ${g.score}</p>
+    ${won ? `<p>בונוס פכי שמן: ${g.lives * JAR_BONUS}</p>` : '<p>נגמרו פכי השמן. נסו שוב!</p>'}
+    <button id="again">שחק שוב</button><button class="sec" id="lb">טבלת מובילים</button><button class="sec" id="m">תפריט</button></div>`;
+  document.getElementById('again').onclick = startGame;
+  document.getElementById('lb').onclick = leaderboard;
+  document.getElementById('m').onclick = menu;
+}
+
+menu();
+</script>
+</body>
+</html>
