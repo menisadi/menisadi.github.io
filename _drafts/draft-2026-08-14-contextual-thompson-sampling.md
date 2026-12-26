@@ -15,52 +15,53 @@ tags:
   - exploration vs exploitation
 ---
 
-_Contextual bandits, explained through the world's laziest personal trainer._
+<!-- note: one-line italic subtitle, like the other posts. Running joke: "the world's laziest personal trainer" -->
 
 ## Background
 
-Say you're building an app that, every morning, has to suggest a workout intensity: **easy**, **moderate**, or **hard**. You ask how tired you feel on a 0-to-1 scale, and the app picks one. If you actually complete the workout, that's a win; if you skip it or give up halfway, that's not.
+<!-- note: open with the toy problem, maybe tie it to why I got into this -->
 
-There's no ground truth here - you never get to see what would've happened if the app had suggested something else that morning. You only observe the outcome of the intensity it actually picked. That's a **bandit problem**: choose an action, observe a reward for that action only, repeat.
-
-Two things make the naive approaches unsatisfying:
-
-- **It has to be contextual.** The right intensity on a day you're exhausted is not the right intensity on a day you're fresh. A single global policy - "always suggest moderate" - ignores the one piece of information you already told it.
-- **It has to keep exploring.** A purely greedy policy (always pick whatever has looked best so far) can lock onto "easy" after a few lucky completions and never give "moderate" a fair shot again, especially if "moderate" only has a handful of data points to its name.
-
-**Thompson Sampling** is one concrete algorithm that is simultaneously contextual and self-exploring. This post walks through the idea, the specific model behind it, an implementation from scratch, and what its one real knob actually does.
+- Toy setup: an app suggests a workout every morning: **easy** / **moderate** / **hard**
+- Context: how tired you feel, 0 to 1
+- Reward: completed = win, skipped / gave up = no win
+- No ground truth: you only see the outcome of the action that was picked → **bandit problem**
+- Why the naive approaches fall short:
+  - **Has to be contextual**: right intensity when exhausted ≠ when fresh; "always moderate" ignores the input
+  - **Has to keep exploring**: greedy can lock onto "easy" after a few lucky wins; "moderate" never gets a fair shot
+- Thompson Sampling = contextual + explores by itself
+- Roadmap: the idea → the model → implementation → the one knob
 
 ## The core idea of Thompson Sampling
 
-Maintain a posterior belief distribution over each action's (unknown) true reward. To pick an action:
-
-1. Draw **one sample** from each action's current posterior.
-2. Act **greedily** on those samples - pick the action whose sample is highest.
-
-That's it - no explicit exploration bonus, no random exploration rate. The exploration is a side effect of step 1: an action we're still uncertain about has a *wide* posterior, so its one sample occasionally lands high enough to win, even if its posterior *mean* is currently behind. As evidence accumulates, that action's posterior narrows, and its samples stop occasionally winning unless it's actually competitive.
-
-This is why the technique is sometimes called **probability matching**: over many repeated calls at the same context, the empirical rate at which action $i$ wins converges to $P(\text{action } i \text{ is optimal} \mid \text{evidence so far})$ - without ever computing that probability as part of the decision rule. (We'll actually compute it in closed form later, purely as an analysis tool.)
-
-Contrast this with two other common exploration strategies:
-
-- **LinUCB** - deterministic optimism: add an explicit confidence-bound bonus to each action's estimate and pick the highest bonus-adjusted estimate. No randomness at all; the same context always yields the same action given the same state.
-- **Epsilon-greedy** - undirected exploration: with probability $\varepsilon$, ignore estimates entirely and pick a uniformly random action. Exploration is constant and blind to how uncertain each action actually is.
-
-Thompson Sampling sits in between: randomized like epsilon-greedy, but the randomness is shaped by uncertainty like LinUCB's bonus is.
+- Keep a posterior over each action's true reward
+- To pick an action:
+  1. Draw **one sample** from each posterior
+  2. Pick the highest sample (**greedy** on the samples)
+- No exploration bonus, no exploration rate
+- Exploration comes from step 1: uncertain action → wide posterior → its sample sometimes wins even when its mean is behind
+- More evidence → narrower posterior → stops winning unless it's actually competitive
+- AKA **probability matching**: win rate of action $i$ → $P(\text{action } i \text{ is optimal} \mid \text{evidence so far})$, without ever computing it (computed later, only for analysis)
+- Compared to:
+  - **LinUCB**: deterministic optimism, confidence bonus, no randomness
+  - **Epsilon-greedy**: with probability $\varepsilon$ pick at random; blind to uncertainty
+- TS sits in between: random like ε-greedy, shaped by uncertainty like LinUCB
 
 ## The model: disjoint linear-Gaussian TS
 
-The simplest useful instantiation assumes a **linear-Gaussian reward model per action**: for action $a$, the reward given context $x$ is $\theta_a \cdot x$ plus noise, and the posterior over $\theta_a$ is Bayesian linear regression with a Gaussian prior - which stays Gaussian after every update (conjugacy). So the whole posterior for one action is captured by two objects: a mean-defining vector $b_a$ and a precision-inverse matrix $A_a^{-1}$, with
+- Per action $a$: reward = $\theta_a \cdot x$ + noise
+- Posterior over $\theta_a$ = Bayesian linear regression with Gaussian prior → stays Gaussian (conjugacy)
+- Whole posterior = vector $b_a$ + matrix $A_a^{-1}$:
 
 $$\text{mean}_a = A_a^{-1} b_a, \qquad \text{cov}_a = \text{scale}^2 \cdot A_a^{-1}.$$
 
-"Disjoint" means each action's $\theta_a$ is estimated completely independently of every other action's. An observation about "easy" tells you nothing about "moderate" or "hard" - even though, intuitively, they're ordered points on the same intensity scale, not unrelated categories. That's a real limitation, and the fix (sharing information across actions via a joint model) is a reasonable follow-up, but it's out of scope here.
-
-For our toy example, the context is one number - `tiredness` in $[0, 1]$ - plus a bias term, so $\theta_a$ is 2-dimensional: a weight on tiredness, and a baseline.
+- "Disjoint": each $\theta_a$ is estimated separately
+  - an observation on "easy" says nothing about "moderate", even though they're ordered on one scale
+  - real limitation; joint model as a fix is out of scope (follow-up?)
+- Toy: context = `tiredness` in $[0, 1]$ + bias → $\theta_a$ is 2-D (weight on tiredness, baseline)
 
 ## Implementation walkthrough
 
-Here's the whole thing, in about 30 lines, no dependencies beyond NumPy:
+- ~30 lines, NumPy only
 
 ```python
 import numpy as np
@@ -95,17 +96,18 @@ class ContextualTS:
         return max(scores, key=scores.get)
 ```
 
-Two things are worth slowing down on: how `update` avoids recomputing a matrix inverse from scratch, and how `sample_theta` turns a covariance matrix into an actual random draw.
+- Two parts worth slowing down on: `update` (no full inverse) and `sample_theta` (covariance → random draw)
 
 ### `update()` - the Sherman-Morrison rank-one update
 
-Each new observation nudges one action's $(A^{-1}, b)$. The closed-form rank-one inverse update is
+- Each observation updates one action's $(A^{-1}, b)$
+- Rank-one inverse update:
 
 $$A^{-1}_{\text{new}} = A^{-1} - \frac{A^{-1} x x^\top A^{-1}}{1 + x^\top A^{-1} x}$$
 
-applied in place, in $O(d^2)$ - instead of recomputing $A^{-1}$ from scratch (an $O(d^3)$ matrix inversion) after every single observation. That matters because in an online setting, observations arrive one at a time, and the whole point of an incremental update rule is that its cost doesn't blow up per row.
-
-A quick sanity check that the incremental version agrees with brute-force recomputation:
+- In place, $O(d^2)$ instead of $O(d^3)$ re-inversion
+- Matters online: rows arrive one at a time, cost per row must stay small
+- Sanity check vs brute force:
 
 ```python
 a_inv_before = model.a_inv["moderate"].copy()
@@ -123,13 +125,18 @@ np.allclose(a_inv_after_incremental, a_inv_after_bruteforce)  # True
 
 ### `sample_theta()` - the Cholesky trick
 
-$A^{-1}$ is symmetric positive-definite, so its Cholesky factor $L$ satisfies $A^{-1} = LL^\top$. Multiplying isotropic white noise $z \sim \mathcal{N}(0, I)$ by $L$ reshapes a circle into a cloud whose covariance is exactly $\text{Cov}(Lz) = LL^\top = A^{-1}$ - stretched and rotated onto the posterior's principal axes, without ever computing eigenvectors explicitly.
-
-After seeding the three actions with deliberately different fabricated histories - `easy` gets 40 observations of consistently high reward, `moderate` gets only 4 observations with mixed reward, `hard` gets 40 observations of consistently low reward - their posteriors already look distinct:
+- $A^{-1}$ is symmetric positive-definite → Cholesky $A^{-1} = LL^\top$
+- $z \sim \mathcal{N}(0, I)$, then $\text{Cov}(Lz) = LL^\top = A^{-1}$
+- Intuition: circle → stretched/rotated cloud on the posterior's axes, no eigenvectors needed
+- Demo histories (fabricated):
+  - `easy`: 40 obs, consistently high reward
+  - `moderate`: 4 obs, mixed
+  - `hard`: 40 obs, consistently low
 
 ![Per-action posterior ellipses]({{ '/assets/cmab-ts/01_posterior_ellipses.png' | relative_url }})
 
-`easy` and `hard` are tight (well-explored); `moderate` is wide (barely explored) despite sitting between them on the mean. Watching the white-noise-to-ellipse transform for `moderate` (the widest one) makes the mechanism concrete:
+- `easy`, `hard` tight; `moderate` wide even though its mean is in between
+- White noise → ellipse for `moderate`:
 
 ![White noise to posterior draw]({{ '/assets/cmab-ts/02_cholesky_transform.png' | relative_url }})
 
@@ -142,21 +149,23 @@ for action in self.actions:
     # keep the action with the highest score
 ```
 
-One sample per action, dot with the context vector, take the max - nothing else. At `tiredness = 0.6`, one such draw looks like this:
+- One sample per action · context → argmax
+- One draw at `tiredness = 0.6`:
 
 ![One select_action draw]({{ '/assets/cmab-ts/03_one_draw.png' | relative_url }})
 
-`easy` wins this particular draw. Run it again and it might not - that's the whole point.
+- `easy` wins this one; run again and it may not (that's the point)
 
 ## Reasoning about exploration analytically
 
-The technique generalizes beyond this toy example: any time you need to reason about a deployed bandit's exploration behavior - debugging why an under-explored action rarely wins, or estimating a traffic split without running a live simulation - you can compute it directly from the model's $(A^{-1}, b)$ state, no simulation required.
-
-At a fixed context $x$, each action's score $S_i = \theta_i \cdot x$ is itself Gaussian (since $x$ is fixed and $\theta_i$ is Gaussian):
+- Useful beyond the toy: why does an under-explored action rarely win? what traffic split will this state give? → compute from $(A^{-1}, b)$, no simulation
+- Fixed $x$ → each score is Gaussian:
 
 $$S_i \sim \mathcal{N}(m_i, v_i), \qquad m_i = (A_i^{-1} b_i) \cdot x, \qquad v_i = \text{scale}^2 \cdot x^\top A_i^{-1} x$$
 
-Since every action's $\theta$ is sampled independently, the "win rate" of action $i$ is precisely $P(S_i > S_j\ \forall j \neq i)$ - the probability that $i$'s independent Gaussian is the largest of $K$ Gaussians. With exactly two actions this has a closed form: $S_A - S_B \sim \mathcal{N}(m_A - m_B,\ v_A + v_B)$, so $P_A = \Phi\left(\frac{m_A - m_B}{\sqrt{v_A + v_B}}\right)$. With three or more, there's no closed form in general (it becomes an orthant probability of a multivariate normal), but a simple 1-D grid integration handles it fine when $K$ is small:
+- Win rate of $i$ = $P(S_i > S_j\ \forall j \neq i)$, largest of $K$ independent Gaussians
+- $K = 2$: closed form, $P_A = \Phi\left(\frac{m_A - m_B}{\sqrt{v_A + v_B}}\right)$
+- $K \ge 3$: no closed form (orthant probability); 1-D grid integration is fine for small $K$
 
 ```python
 def exact_win_probabilities(means, variances, n_grid=20_000):
@@ -176,25 +185,31 @@ def exact_win_probabilities(means, variances, n_grid=20_000):
     return win_probs
 ```
 
-Comparing that exact number against simply repeating `select_action()` a thousand times and counting winners:
+- vs. 1000 × `select_action()` and counting:
 
 ![Exact vs Monte Carlo win probability]({{ '/assets/cmab-ts/04_exact_vs_monte_carlo.png' | relative_url }})
 
-They agree, as they should - Monte Carlo is just estimating the same quantity the integral computes exactly. Worth noting: this exact computation is an *analysis* tool, not a faster way to run the decision itself. A single real decision only needs one cheap Gaussian draw per action and an argmax; the integral scans a whole grid. It earns its keep for offline monitoring - tracking the traffic split a posterior state would produce - not at decision time.
-
-(For larger action counts, specialized routines like `scipy.stats.multivariate_normal.cdf` or Gauss-Hermite quadrature can out-perform a naive grid - but in my experiments the biggest single win was simply not over-provisioning the grid size in the first place, before reaching for a fancier method.)
+- They agree (MC estimates the same quantity)
+- Analysis tool, not a faster decision rule: a decision = one draw per action + argmax; the integral scans a grid
+- Good for offline monitoring of the traffic split
+- Larger $K$: `scipy.stats.multivariate_normal.cdf`, Gauss-Hermite; but in my experiments the biggest win was just not oversizing the grid
 
 ### What does the exploration knob actually do?
 
-The one hyperparameter that matters here is `sampling_scale`, which multiplies each action's posterior standard deviation before sampling. Since the win-probability integral above only depends on the variances through that scale, sweeping it is just re-scaling a term and re-running the same function - no re-simulation needed:
+- `sampling_scale` multiplies each posterior's std before sampling
+- Win-probability only depends on it through the variances → sweep = rescale + rerun, no simulation
 
 ![Effect of sampling_scale on win rate]({{ '/assets/cmab-ts/05_sampling_scale_sweep.png' | relative_url }})
 
-At very small `sampling_scale`, every posterior effectively collapses to its mean - `select_action` degenerates into greedy, and `easy` (the best posterior mean) wins essentially all the time regardless of how little `moderate` has been explored. As `sampling_scale` grows, posteriors widen enough that mean differences stop dominating, and win rate shifts toward the actions with more residual uncertainty - `moderate` and eventually even `hard` start winning a real share of draws. This is the explore/exploit dial, made visible as a curve instead of a single number.
+- Small scale → posteriors collapse to means → greedy → `easy` wins ~always
+- Larger scale → mean differences matter less → `moderate`, then even `hard`, win a real share
+- The explore/exploit dial as a curve
 
 ## Takeaway
 
-Thompson Sampling is the simplest exploration-aware policy that fits a genuinely common shape: a contextual decision, updated incrementally one observation at a time. The disjoint linear-Gaussian version above is intentionally simple - conjugate updates, closed-form sampling, no simulation needed to reason about its own behavior - and has one well-understood weakness (actions don't share information with each other), which is worth keeping in mind before reaching for it on a problem where that sharing matters.
+- TS = simplest exploration-aware policy for contextual, incremental decisions
+- Disjoint linear-Gaussian: conjugate updates, closed-form sampling, analyzable without simulation
+- Main weakness: actions don't share information; matters for ordered actions like these
 
 | Parameter | Effect of increasing | Effect of decreasing |
 |---|---|---|

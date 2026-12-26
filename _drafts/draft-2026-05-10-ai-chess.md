@@ -98,7 +98,66 @@ Note, there was no queen sacrifice, it was just a simple queen trade on d1.
 
 ### Sonnet
 
+<!-- notes from first_draft.md; move numbers/evals come from that run, double-check against the study -->
+
+- Different from Haiku: actually tries to calculate
+- Move 5 comment, real (imperfect) look-ahead:
+  > "Striking the center now. After 5...exd4 6.cxd4 Bb4+ 7.Nc3 or 5...Nxe4 6.dxc5 Nxf2 7.Kxf2 Bxc4 — both leads are complex but I think White gets good compensation in all lines."
+- Honest self-assessment after gxf3: "gxf3 accepts doubled pawns but eliminates the immediate danger. My king is somewhat exposed on the g-file now."
+- Decisive error, move 9: `Qxe4+` expecting to win back the pawn; −1.03 → −5.41 (438 cp in one move). Game over here
+- Move 13, already −7.23: `Nxc7+` hoping for a rook fork; Stockfish just plays `Qxc7`
+  > "I didn't get my rook-fork payoff, but I did win the c7 pawn for my knight. Still a complicated fight."
+- Two moves later `Qxh2#`. Final comment gets the geometry exactly right:
+  > "Qxh2# — beautiful checkmate! The queen slides to h2 and it's mate: the king on h1 has no escape, Nf3 covers g1, and the queen on h2 delivers the final blow. A model queen-and-knight mating attack. Well played, Stockfish."
+- Punchline idea: reads the board correctly only on the move that ends the game
+
 ### MiniMax
+
+<!-- notes from first_draft.md -->
+
+- Queen lost on move 15, but the game was decided on move 7
+- Commentary is wrong about the board itself, from move 1
+- 1.e4 e5:
+  > "A solid and ambitious response. e5..e5 immediately fights for the center and opens lines for the queen and bishop — the standard Open Sicilian reaction."
+  - Sicilian = 1...c5; 1...e5 is the Open Game
+- 3.c4 → "The Smith-Morra Gambit idea!" (Smith-Morra = 1.e4 c5 2.d4 cxd4 3.c3, a different opening entirely)
+- Move 7: after h6, plays `Bf6`, the pawn just takes it:
+  > "Exchanging bishops removes the pin and opens lines."
+  - no exchange, a piece for a pawn; −4.93 (379 cp swing); never recovers
+- Move 15, already forced mate, `Qc6`:
+  > "Attacking the queen on c8 and the bishop on e7 with discover — creating threats."
+  - no queen on c8, no bishop on e7; b7 pawn takes the queen
+  > "Capturing my queen! Forced — I was delivering check."
+  - `Qc6` wasn't check
+- Contrast: Haiku describes the board right and evaluates it wrong; MiniMax describes a board that isn't there
+
+### Opus
+
+<!-- TODO: no notes for this game yet -->
+
+## The numbers
+
+<!-- notes from first_draft.md: only 3 games (Haiku game 1, MiniMax, Sonnet), rerun pgn_analyze to cover all 5 -->
+
+| Game | Avg CPL | Inaccuracies | Mistakes | Blunders | Stockfish Avg CPL |
+|---|---|---|---|---|---|
+| Haiku | 48.5 | 6 | 5 | 0 | 10.0 |
+| MiniMax | 59.8 | 3 | 2 | 1 | 6.4 |
+| Sonnet | 64.7 | 2 | 1 | 1 | 3.2 |
+
+- Three failure profiles, same result:
+  - Haiku drifts: many inaccuracies/mistakes, no single catastrophe
+  - MiniMax, Sonnet: one decisive blunder each (Bf6 move 7, Qxe4+ move 9), then play on in a lost position
+- Sonnet has the highest CPL despite the most principled play: entered the sharpest lines
+- Reference: ~50 CPL ≈ 1000–1200 Elo; Stockfish at 3–10 CPL ≈ perfect
+
+![Evaluation bars for all three games]({{ '/assets/chess-agents/evalbars.png' | relative_url }})
+
+- One bar per game, left to right; white = White winning, black = Black winning
+- Haiku (51 plies): slow tilt, no cliff
+- MiniMax (39 plies): even until move 7, then black
+- Sonnet (29 plies): even until move 9, then black
+- All end in the same place
 
 ## Conclusion
 
